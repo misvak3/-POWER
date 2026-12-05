@@ -131,6 +131,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .region-toggle.active { color: #354b3d; background: #f7f9f5; border-color: #dce7dc; }
 .region-toggle.active span { opacity: 1; }
 .chart-box-trend { height: 276px; margin-top: 18px; }
+.trend-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin: 10px 0 13px; }
+.trend-stat { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid #edf0eb; border-radius: 7px; background: #f8faf6; }
+.trend-stat span { color: #879289; font-size: 8px; }
+.trend-stat strong { color: #355641; font: 700 12px 'Manrope', sans-serif; }
+.trend-stat small { color: #88948a; font: 400 8px 'DM Sans', sans-serif; }
 .empty-chart { text-align: center; color: #879188; font-size: 11px; margin: -30px 0 18px; position: relative; }
 .season-panel { padding: 20px 21px 14px; margin-top: 16px; }
 .select-wrap, .input-select { position: relative; display: inline-flex; align-items: center; }
@@ -218,6 +223,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .findings-section { padding-bottom: 86px; }
 .findings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.findings-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .finding-card { position: relative; display: flex; flex-direction: column; background: #fff; border: 1px solid #e7ebe5; border-radius: 11px; padding: 20px 19px 14px; min-height: 270px; }
 .finding-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #a17b3d; background: #fbf4e7; }.finding-icon-2 { background: #eaf3ed; color: #3b8160; }.finding-icon-3 { background: #eef0fb; color: #6978bd; }
 .finding-label { color: #9a8a6b; font-size: 8px; font-weight: 700; letter-spacing: .12em; margin: 15px 0 7px; }
@@ -249,6 +255,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .method-card dl div { display: grid; grid-template-columns: 100px 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid #eff1ed; }
 .method-card dt { color: #859087; font-size: 8px; }.method-card dd { color: #485b4e; font-size: 9px; margin: 0; line-height: 1.5; }.method-card code { color: #347352; background: #f2f6f1; border-radius: 3px; padding: 2px 4px; font-size: 8px; }
 .parameter-explain { color: #7b887e; font-size: 9px; line-height: 1.75; padding: 10px; border-radius: 6px; background: #f7f9f5; margin: 11px 0 13px; }.parameter-explain b { color: #48604e; }
+.sample-rationale { display: flex; align-items: flex-start; gap: 14px; margin: 3px 0 17px; padding: 17px 19px; border: 1px solid #e4eae2; border-radius: 10px; background: #f7f9f5; }
+.sample-rationale .request-icon { flex: 0 0 auto; margin: 0; }
+.sample-rationale .eyebrow { font-size: 8px; }
+.sample-rationale h3 { color: #304638; font: 700 13px 'Manrope', sans-serif; margin: 0 0 5px; }
+.sample-rationale p:last-child { color: #7d8980; font-size: 9px; line-height: 1.65; margin: 0; }
 .crosscheck-table-wrap { background: #fff; border: 1px solid #e5eae3; border-radius: 11px; margin-top: 16px; overflow: hidden; }
 .crosscheck-intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 15px; padding: 18px 20px 14px; }.crosscheck-intro .eyebrow { font-size: 8px; }.crosscheck-intro h3 { color: #304638; font: 700 14px 'Manrope', sans-serif; margin: 0; }.crosscheck-intro > p { text-align: right; color: #89948b; font-size: 8px; line-height: 1.6; margin: 0; }
 .crosscheck-table-scroll { overflow-x: auto; }
@@ -311,7 +322,7 @@ td small { color: #96a098; font-size: 8px; }.crosscheck-foot { display: flex; ju
   .trend-heading, .season-heading { flex-direction: column; gap: 15px; }
   .region-toggles { justify-content: flex-start; max-width: unset; }
   .region-toggle { font-size: 8px; padding: 6px 8px; }
-  .chart-box-trend { height: 250px; }.chart-box-season { height: 260px; }
+  .chart-box-trend { height: 250px; }.chart-box-season { height: 260px; }.trend-stats { grid-template-columns: 1fr; gap: 6px; }
   .season-legend { margin-left: 30px; gap: 10px; font-size: 8px; }
   .source-pair { grid-template-columns: 1fr; gap: 0; }
   .calculator-section { padding: 58px 0; }.calculator-layout { grid-template-columns: 1fr; gap: 11px; }.calculator-form, .calculator-output { padding: 18px 16px; }.output-number { font-size: 38px; }

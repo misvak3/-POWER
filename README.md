@@ -29,7 +29,19 @@ Açıq məlumatlarla işləyən interaktiv tədqiqat aləti. Azərbaycanın beş
 - Parametrlər: `peakpower=1`, `loss=14`, `optimalangles=1`, `outputformat=json`.
 - İllik `E_y` və aylıq `E_m` nəticələri 1 kWp sistem üçündür. API cavablarında meteoroloji dövr 2005–2023 göstərilir; bu, NASA-nın 2005–2024 sırası ilə eyni dövr deyil.
 
-Dəqiq koordinatlı sorğu URL-ləri, API cavabları və çəkilmə vaxtı `public/data/metadata.json` və `public/data/pvgis-validation.json` fayllarında saxlanılır. Mövcud emal edilmiş məlumat `public/data/solar-data.json` və `public/data/solar-dataset.csv` fayllarındadır. Radiasiya ilə PVGIS elektrik istehsalı fərqli ölçülərdir; qrafiklərdə vahidlər ayrıca göstərilir.
+## Müqayisə metodologiyası
+
+NASA-nın `ALLSKY_SFC_SW_DWN` göstəricisi üfüqi səth üzrə gündəlik orta radiasiyadır (kWh/m²/gün). İllik müqayisədə həmin 20 ilin orta gündəlik göstəricisi 365-ə vurularaq illikləşdirilir. PVGIS-in `H(i)_y` göstəricisi isə optimal meylli modul müstəvisinə düşən illik radiasiyadır (kWh/m²/il). Beləliklə qrafik və cədvəl radiasiyanı radiasiya ilə tutuşdurur; PVGIS-in `E_y` göstəricisi ayrıca elektrik istehsalıdır və radiasiya müqayisəsinin əvəzi deyil.
+
+Cədvəldəki faiz fərqi `(PVGIS H(i)_y / (NASA orta gündəlik radiasiyası × 365) − 1) × 100` düsturu ilə hesablanır. Bu tutuşdurma tam eyni şərtlərdə aparılmır: səth müstəvisi və meteoroloji dövr fərqlidir. NASA üçün 2005–2024, PVGIS cavablarında isə 2005–2023 göstərilir. Buna görə fərq mənbələr arasındakı uyğunsuzluğu təsvir edir, səbəbini təkbaşına müəyyən etmir. `E_y/H(i)_y` nisbəti yalnız PVGIS modelinin istehsalını öz müstəvi radiasiyası ilə yanaşı oxumaq üçündür; temperaturun ayrıca təsirini sübut etmir.
+
+İllik NASA ortalamaları aylıq gündəlik dəyərlərin ay günlərinin sayına görə çəkili ortasıdır. İllərarası dəyişmədə standart sapma seçmə düsturu ilə hesablanır; sadə xətti trend və meylin t-statistikası avtokorrelyasiyanı nəzərə almır. Bu səbəbdən t-statistika qəti trend və ya səbəbiyyət nəticəsi kimi təqdim edilmir.
+
+## Məntəqələrin seçilməsi
+
+Təhlil Naxçıvan, Cəbrayıl, Abşeron/Bakı, Quba və Lənkəranın dəqiq koordinatlarında qurulmuş məqsədli müqayisə nümunəsidir. Cəbrayılın seçilməsi günəş potensialını enerji siyasəti və regional inkişaf sualları ilə əlaqələndirmək üçündür; mövcud NASA POWER və PVGIS məlumatları konkret siyasətin təsirini ölçmür. Beş nöqtə Azərbaycanın bütün ərazisini statistik baxımdan təmsil edən təsadüfi nümunə deyil.
+
+Dəqiq koordinatlı sorğu URL-ləri, API cavabları və çəkilmə vaxtı `public/data/metadata.json` və `public/data/pvgis-validation.json` fayllarında saxlanılır. Mövcud emal edilmiş məlumat `public/data/solar-data.json` və `public/data/solar-dataset.csv` fayllarındadır. Qrafiklərdə radiasiya və elektrik istehsalının vahidləri ayrıca göstərilir.
 
 ## Lokal işə salma
 
@@ -74,9 +86,20 @@ Bütün hostinqlərdə build əmri `npm run build`, yayımlanacaq qovluq isə `d
 
 ### Cloudflare Pages
 
-1. Workers & Pages bölməsində Git repozitoriyasını Pages layihəsi kimi qoşun.
+1. Workers & Pages bölməsində Git repozitoriyasını **Pages** layihəsi kimi qoşun.
 2. Framework preset **Vite**, build command `npm run build`, build output directory `dist` seçin.
-3. Deploy edin.
+3. Pages üçün ayrıca deploy command tələb olunmur; deploy-u Pages inteqrasiyası özü həyata keçirir.
+
+### Cloudflare Workers Static Assets
+
+Əgər idarəetmə panelində ayrıca **Deploy command** sahəsi varsa və `npx wrangler deploy` istifadə edirsinizsə, bu Pages deyil, statik faylları Worker vasitəsilə yayımlayan Workers Static Assets konfiqurasiyasıdır. Layihədəki `wrangler.jsonc` `dist` qovluğunu asset kimi yayımlayır.
+
+- Build command: `npm run build`
+- Deploy command: `npx wrangler deploy`
+- Root directory: `/`
+- Build variables: əlavə dəyişən tələb olunmur; token paneldə qorunan build token kimi saxlanmalıdır, repozitoriyaya yazılmamalıdır.
+
+Worker adı `wrangler.jsonc`-də `azerbaijan-solar-potential` olaraq təyin edilib. Başqa ad istifadə ediləcəksə, həmin fayldakı `name` dəyərini dəyişin.
 
 ### GitHub Pages
 
@@ -89,8 +112,9 @@ public/data/     # NASA POWER və PVGIS məlumatları, metadata, CSV
 scripts/         # Məlumatçəkmə skripti
 src/             # React tətbiqi və üslublar
 .github/         # GitHub Pages deploy workflow-u
+wrangler.jsonc   # Cloudflare Workers Static Assets konfiqurasiyası
 ```
 
 ## Məhdudiyyətlər
 
-Peyk/reanaliz və fotovoltaik model nəticələri tozlanma, mikro-kölgələnmə, faktiki dam geometriyası, lokal şəbəkə qoşulması, avadanlıq/quraşdırma xərcləri və saatlıq istehlak profilini ölçmür. Kalkulyatordakı tarif hesabı istifadəçinin daxil etdiyi qiymətlə istehsalın tam dəyərini göstərir; faktiki gəlir və ya qənaət proqnozu deyil.
+Bu layihə seçilmiş koordinatlardakı modelləşdirilmiş potensialı göstərir, faktiki elektrik istehsalını və ya ölkənin elektrik istehsalında günəşin payını yox. Peyk/reanaliz və fotovoltaik model nəticələri tozlanma, qar, mikro-kölgələnmə, faktiki dam geometriyası, lokal şəbəkənin qoşulma gücü, avadanlıq/quraşdırma xərcləri və saatlıq istehlak profilini ölçmür. Daha dəqiq qiymətləndirmə üçün Azərişıq, Energetika Nazirliyi və Milli Hidrometeorologiya Xidmətində ola biləcək yerli şəbəkə, istehsal, istehlak və yerüstü meteoroloji məlumatlar ayrıca araşdırılmalıdır. Kalkulyatordakı tarif hesabı istifadəçinin daxil etdiyi qiymətlə istehsalın nəzəri dəyərini göstərir; faktiki gəlir və ya qənaət proqnozu deyil.

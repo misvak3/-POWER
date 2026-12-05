@@ -23,7 +23,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-
+  Legend,
   Line,
   LineChart,
 
@@ -40,6 +40,25 @@ const number = (value, digits = 1) => (value !== null && value !== undefined && 
   : '—');
 
 const retrievedDate = (value) => (value ? new Intl.DateTimeFormat('az-AZ', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(value)) : '');
+
+function calculateAnnualTrend(region) {
+  const rows = region.annual.filter((row) => Number.isFinite(row.ALLSKY_SFC_SW_DWN));
+  const n = rows.length;
+  if (!n) return null;
+  const mean = rows.reduce((sum, row) => sum + row.ALLSKY_SFC_SW_DWN, 0) / n;
+  const standardDeviation = n > 1
+    ? Math.sqrt(rows.reduce((sum, row) => sum + (row.ALLSKY_SFC_SW_DWN - mean) ** 2, 0) / (n - 1))
+    : null;
+  const coefficientOfVariation = standardDeviation === null || mean === 0 ? null : standardDeviation / mean * 100;
+  if (n < 3) return { n, mean, standardDeviation, coefficientOfVariation, slope: null, tStatistic: null };
+  const yearMean = rows.reduce((sum, row) => sum + row.year, 0) / n;
+  const sumYearSquares = rows.reduce((sum, row) => sum + (row.year - yearMean) ** 2, 0);
+  const slope = rows.reduce((sum, row) => sum + (row.year - yearMean) * (row.ALLSKY_SFC_SW_DWN - mean), 0) / sumYearSquares;
+  const intercept = mean - slope * yearMean;
+  const residualSquares = rows.reduce((sum, row) => sum + (row.ALLSKY_SFC_SW_DWN - (intercept + slope * row.year)) ** 2, 0);
+  const slopeError = Math.sqrt(residualSquares / (n - 2) / sumYearSquares);
+  return { n, mean, standardDeviation, coefficientOfVariation, slope, tStatistic: slopeError ? slope / slopeError : null };
+}
 
 function SourceNote({ source, date, label, linkLabel = 'API mənbəsi' }) {
   if (!source) return null;
@@ -159,45 +178,90 @@ function App() {
     return nasaMonthly;
   }, [calculatorMonthly, calculatorRegion, pvgisById, regionById, seasonRegion]);
 
+  const planeComparison = useMemo(() => regions.map((region) => {
+    const totals = pvgisById.get(region.id)?.raw?.outputs?.totals?.fixed;
+    const nasaAnnualHorizontal = region.summary.meanDailyRadiationKwhM2 * 365;
+    const pvgisPlaneIrradiation = Number(totals?.['H(i)_y']);
+    const pvgisProduction = Number(totals?.E_y);
+    return {
+      ...region,
+      nasaAnnualHorizontal,
+      pvgisPlaneIrradiation: Number.isFinite(pvgisPlaneIrradiation) ? pvgisPlaneIrradiation : null,
+      pvgisProduction: Number.isFinite(pvgisProduction) ? pvgisProduction : null,
+      irradiationDifferencePercent: Number.isFinite(pvgisPlaneIrradiation) && nasaAnnualHorizontal
+        ? (pvgisPlaneIrradiation / nasaAnnualHorizontal - 1) * 100
+        : null,
+      productionPerPlaneIrradiation: Number.isFinite(pvgisProduction) && Number.isFinite(pvgisPlaneIrradiation) && pvgisPlaneIrradiation
+        ? pvgisProduction / pvgisPlaneIrradiation
+        : null,
+    };
+  }), [pvgisById, regions]);
+
+  const trendAnalysis = useMemo(() => {
+    const summaries = new Map(regions.map((region) => [region.id, calculateAnnualTrend(region)]));
+    const standardDeviations = [...summaries.values()].map((entry) => entry?.standardDeviation).filter(Number.isFinite);
+    const variationCoefficients = [...summaries.values()].map((entry) => entry?.coefficientOfVariation).filter(Number.isFinite);
+    const lowYears = new Map();
+    const highYears = new Map();
+    for (const region of regions) {
+      const lowYear = region.summary.lowestRadiationYear?.year;
+      const highYear = region.summary.highestRadiationYear?.year;
+      if (lowYear !== undefined) lowYears.set(lowYear, (lowYears.get(lowYear) ?? 0) + 1);
+      if (highYear !== undefined) highYears.set(highYear, (highYears.get(highYear) ?? 0) + 1);
+    }
+    const mostCommon = (counts) => [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? null;
+    const commonHighYear = mostCommon(highYears);
+    const otherHighYears = regions
+      .filter((region) => region.summary.highestRadiationYear?.year !== commonHighYear?.[0])
+      .map((region) => ({ name: region.name, year: region.summary.highestRadiationYear?.year }));
+    return {
+      summaries,
+      minimumStandardDeviation: standardDeviations.length ? Math.min(...standardDeviations) : null,
+      maximumStandardDeviation: standardDeviations.length ? Math.max(...standardDeviations) : null,
+      minimumVariation: variationCoefficients.length ? Math.min(...variationCoefficients) : null,
+      maximumVariation: variationCoefficients.length ? Math.max(...variationCoefficients) : null,
+      commonLowYear: mostCommon(lowYears),
+      commonHighYear,
+      otherHighYears,
+    };
+  }, [regions]);
+
   const findings = useMemo(() => {
-    if (!regions.length) return [];
-    const strongest = ranking.nasa[0];
-    const weakest = ranking.nasa.at(-1);
-    const highYear = strongest.summary.highestRadiationYear;
-    const lowYear = strongest.summary.lowestRadiationYear;
-    const spread = strongest.summary.meanDailyRadiationKwhM2 - weakest.summary.meanDailyRadiationKwhM2;
-    const nasaRank = new Map(ranking.nasa.map((region, index) => [region.id, index + 1]));
-    const pvgisRank = new Map(ranking.pvgis.map((region, index) => [region.id, index + 1]));
-    const mismatch = regions.find((region) => nasaRank.get(region.id) !== pvgisRank.get(region.id));
-    const mismatchRegion = mismatch ? regionById.get(mismatch.id) : null;
-    const counterpart = mismatch ? regions.find((region) => nasaRank.get(region.id) < nasaRank.get(mismatch.id) && pvgisRank.get(region.id) > pvgisRank.get(mismatch.id)) : null;
+    if (!regions.length || !planeComparison.length) return [];
+    const lenkaran = planeComparison.find((region) => region.id === 'lenkaran');
+    const otherDifferences = planeComparison.filter((region) => region.id !== 'lenkaran').map((region) => region.irradiationDifferencePercent).filter(Number.isFinite);
+    const conversionRatios = planeComparison.map((region) => region.productionPerPlaneIrradiation).filter(Number.isFinite);
+    const minimumDifference = otherDifferences.length ? Math.min(...otherDifferences) : null;
+    const maximumDifference = otherDifferences.length ? Math.max(...otherDifferences) : null;
+    const minimumConversion = conversionRatios.length ? Math.min(...conversionRatios) : null;
+    const maximumConversion = conversionRatios.length ? Math.max(...conversionRatios) : null;
+    const bakuTrend = trendAnalysis.summaries.get('absheron-baku');
+    const trendSummaries = [...trendAnalysis.summaries.values()].filter(Boolean);
+    const minimumN = trendSummaries.length ? Math.min(...trendSummaries.map((entry) => entry.n)) : null;
+    const highestDifference = trendAnalysis.commonHighYear;
+    const lowestDifference = trendAnalysis.commonLowYear;
+    const otherHighYears = trendAnalysis.otherHighYears.map((entry) => `${entry.name} ${entry.year}`).join(', ') || 'yoxdur';
     return [
       {
         icon: Sun,
-        sourceUrl: nasaUrlFor(strongest.id),
-        sourceLabel: `NASA POWER · ${strongest.name} · ALLSKY_SFC_SW_DWN`,
-        title: `${strongest.name} ən yüksək orta radiasiyaya malikdir`,
-        value: `${number(strongest.summary.meanDailyRadiationKwhM2, 2)} kWh/m²/gün`,
-        text: `${weakest.name} ilə fərq ${number(spread, 2)} kWh/m²/gündür. Bu fərq enlik, relyef və buludluluğun bölgələr üzrə dəyişməsi ilə əlaqəli ola bilər; NASA POWER məlumatı təkbaşına səbəbi müəyyən etmir.`,
+        sourceUrl: `${import.meta.env.BASE_URL}data/pvgis-validation.json`,
+        sourceLabel: 'NASA POWER və EU JRC PVGIS · ALLSKY_SFC_SW_DWN, H(i)_y, E_y',
+        sourceLinkLabel: 'API cavabları',
+        title: 'Lənkəranda radiasiya mənbələri demək olar ki, üst-üstə düşür',
+        value: lenkaran ? `NASA ${number(lenkaran.nasaAnnualHorizontal, 0)} · PVGIS ${number(lenkaran.pvgisPlaneIrradiation, 0)} kWh/m²/il` : 'Məlumat yoxdur',
+        text: lenkaran ? `NASA-nın orta gündəlik radiasiyası 365-ə vurularaq illikləşdirilib; PVGIS göstəricisi optimal meylli müstəvidəki H(i)_y-dir. Lənkəran fərqi ${number(lenkaran.irradiationDifferencePercent, 2)}%-dir. Digər dörd məntəqədə PVGIS müstəvi radiasiyası ${number(minimumDifference, 1)}–${number(maximumDifference, 1)}% yüksəkdir. E_y/H(i)_y nisbəti beşində ${number(minimumConversion, 3)}–${number(maximumConversion, 3)} aralığındadır. Bu, fərqin radiasiya mənbəyi/müstəvisi ilə bağlı ola biləcəyini göstərir; temperaturun təsirini ayrıca sübut etmir. NASA şəbəkə ölçüsü və Lənkəranın bulud-rütubət rejimi yalnız yoxlanmamış hipotezlərdir.` : 'Müqayisə üçün etibarlı PVGIS müstəvi radiasiyası yoxdur.',
       },
       {
         icon: TrendingUp,
-        sourceUrl: nasaUrlFor(strongest.id),
-        sourceLabel: `NASA POWER · ${strongest.name} · ALLSKY_SFC_SW_DWN`,
-        title: `${strongest.name} üzrə illərarası dəyişmə`,
-        value: `${highYear.year} → ${lowYear.year}`,
-        text: `Radiasiyanın yüksək və aşağı illik göstəriciləri müvafiq olaraq ${number(highYear.value, 2)} və ${number(lowYear.value, 2)} kWh/m²/gün olub. Bulud örtüyü və atmosfer şəraiti mümkün izahlardır; bunlar səbəb-nəticə kimi təsdiqlənməyib.`,
-      },
-      {
-        icon: Activity,
-        sourceUrl: `${import.meta.env.BASE_URL}data/pvgis-validation.json`,
-        sourceLabel: 'NASA POWER və EU JRC PVGIS · dəqiq regional URL-lər faylda',
-        title: mismatch ? 'İki mənbənin sıralaması hər yerdə eyni deyil' : 'İki mənbənin sıralaması üst-üstə düşür',
-        value: mismatch ? `${mismatchRegion.name}${counterpart ? ` / ${counterpart.name}` : ''}` : 'Sıralama uyğun gəlir',
-        text: mismatch ? `NASA POWER radiasiya ortalaması ilə PVGIS-in ${number(pvgisById.get(mismatch.id)?.summary.annualProductionKwh, 2)} kWh/kWp·il istehsal göstəricisi bu bölgələrin nisbi yerini fərqli göstərir. PVGIS modelləşdirilmiş panel çıxışını hesablayır; iqlim verilənlər bazası və sistem parametrləri fərqə təsir edə bilər.` : 'Bu müqayisədə iki mənbənin bölgə sıralaması eynidir.',
+        sourceUrl: `${import.meta.env.BASE_URL}data/metadata.json`,
+        sourceLabel: 'NASA POWER · ALLSKY_SFC_SW_DWN · illik sıra',
+        sourceLinkLabel: 'NASA sorğu URL-ləri',
+        title: '20 illik dəyişmə əsasən illərarası dalğalanma səviyyəsindədir',
+        value: `σ ${number(trendAnalysis.minimumStandardDeviation, 2)}–${number(trendAnalysis.maximumStandardDeviation, 2)} · Bakı t=${number(bakuTrend?.tStatistic, 2)}`,
+        text: `Hər bölgədə n=${number(minimumN, 0)} illik müşahidə var; illik standart sapma ${number(trendAnalysis.minimumStandardDeviation, 2)}–${number(trendAnalysis.maximumStandardDeviation, 2)} kWh/m²/gün, dəyişmə əmsalı isə ${number(trendAnalysis.minimumVariation, 1)}–${number(trendAnalysis.maximumVariation, 1)}%-dir. Bakının sadə OLS meyli ${number(bakuTrend?.slope, 5)} kWh/m²/gün/il, t=${number(bakuTrend?.tStatistic, 2)}-dir. Reqressiya avtokorrelyasiyanı nəzərə almır; nəticə səbəb-nəticə və qəti trend sübutu deyil. Ən aşağı ortaq il ${lowestDifference?.[0]}-ci il (${lowestDifference?.[1]}/${regions.length}), ən çox təkrarlanan yüksək il ${highestDifference?.[0]}-ci ildir (${highestDifference?.[1]}/${regions.length}); istisna maksimum illər: ${otherHighYears}.`,
       },
     ];
-  }, [pvgisById, ranking, regionById, regions]);
+  }, [planeComparison, regions.length, trendAnalysis]);
 
   function toggleRegion(id) {
     setSelectedRegions((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
@@ -378,19 +442,24 @@ function App() {
           </div>
           <div className="chart-grid chart-grid-comparison">
             <article className="panel chart-panel">
-              <div className="panel-heading"><div><span className="chart-number">A</span><h3>Gündəlik günəş radiasiyası</h3><p>20 ilin orta gündəlik səth radiasiyası</p></div><span className="unit-pill">kWh/m²/gün</span></div>
+              <div className="panel-heading"><div><span className="chart-number">A</span><h3>Üfüqi və optimal müstəvidə radiasiya</h3><p>NASA orta gündəlik × 365 · PVGIS H(i)_y</p></div><span className="unit-pill">kWh/m²/il</span></div>
               <div className="chart-box chart-box-short">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={regions.map((region) => ({ name: region.name, value: region.summary.meanDailyRadiationKwhM2 }))} margin={{ top: 10, right: 10, left: -14, bottom: 0 }}>
+                  <BarChart data={planeComparison.map((region) => ({ name: region.name, nasa: region.nasaAnnualHorizontal, pvgis: region.pvgisPlaneIrradiation }))} margin={{ top: 8, right: 6, left: -14, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 5" vertical={false} stroke="#e8ece7" />
-                    <XAxis dataKey="name" tick={{ fill: '#69766d', fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fill: '#89948c', fontSize: 11 }} axisLine={false} tickLine={false} domain={[0, 'dataMax + 1']} />
-                    <Tooltip formatter={(value) => [`${number(value, 2)} kWh/m²/gün`, 'Orta radiasiya']} cursor={{ fill: '#f2f5ef' }} />
-                    <Bar dataKey="value" name="Orta radiasiya" fill="#dda247" radius={[6, 6, 0, 0]} maxBarSize={44} />
+                    <XAxis dataKey="name" tick={{ fill: '#69766d', fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fill: '#89948c', fontSize: 10 }} axisLine={false} tickLine={false} domain={[0, 'dataMax + 250']} />
+                    <Tooltip formatter={(value, name) => [`${number(value, 2)} kWh/m²/il`, name]} cursor={{ fill: '#f2f5ef' }} />
+                    <Legend verticalAlign="top" height={25} />
+                    <Bar dataKey="nasa" name="NASA · üfüqi səth" fill="#dda247" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                    <Bar dataKey="pvgis" name="PVGIS · optimal meyl" fill="#2d8871" radius={[4, 4, 0, 0]} maxBarSize={28} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <SourceNote source={`${import.meta.env.BASE_URL}data/metadata.json`} date={bundle.metadata.retrievedAt} label="NASA POWER · ALLSKY_SFC_SW_DWN · 5 dəqiq API URL-i metadatada" linkLabel="Sorğu URL-ləri" />
+              <div className="source-pair">
+                <SourceNote source={`${import.meta.env.BASE_URL}data/metadata.json`} date={bundle.metadata.retrievedAt} label="NASA POWER · ALLSKY_SFC_SW_DWN · orta gündəlik × 365" linkLabel="NASA sorğu URL-ləri" />
+                <SourceNote source={`${import.meta.env.BASE_URL}data/pvgis-validation.json`} date={bundle.metadata.retrievedAt} label="EU JRC PVGIS · H(i)_y · optimalangles=1" linkLabel="PVGIS sorğu URL-ləri" />
+              </div>
             </article>
             <article className="panel chart-panel">
               <div className="panel-heading"><div><span className="chart-number chart-number-green">B</span><h3>1 kWp panelin istehsalı</h3><p>PVGIS modeli · illik elektrik enerjisi</p></div><span className="unit-pill unit-pill-green">kWh / kWp · il</span></div>
@@ -428,6 +497,11 @@ function App() {
               </ResponsiveContainer>
             </div>
             {selectedRegions.length === 0 && <p className="empty-chart">Zaman sırasını görmək üçün yuxarıdan ən azı bir bölgə seçin.</p>}
+            <div className="trend-stats">
+              <div className="trend-stat"><span>İllik standart sapma · σ</span><strong>{number(trendAnalysis.minimumStandardDeviation, 2)}–{number(trendAnalysis.maximumStandardDeviation, 2)} <small>kWh/m²/gün</small></strong></div>
+              <div className="trend-stat"><span>Bakı · sadə OLS trendi</span><strong>t = {number(trendAnalysis.summaries.get('absheron-baku')?.tStatistic, 2)} <small>n = {number(trendAnalysis.summaries.get('absheron-baku')?.n, 0)}</small></strong></div>
+              <div className="trend-stat"><span>Ən aşağı ortaq il</span><strong>{trendAnalysis.commonLowYear?.[0]} <small>{trendAnalysis.commonLowYear?.[1]}/{regions.length} bölgə</small></strong></div>
+            </div>
             <SourceNote source={`${import.meta.env.BASE_URL}data/metadata.json`} date={bundle.metadata.retrievedAt} label="NASA POWER · ALLSKY_SFC_SW_DWN · 5 dəqiq API URL-i metadatada" linkLabel="Sorğu URL-ləri" />
           </article>
 
@@ -518,10 +592,10 @@ function App() {
 
         <section className="findings-section section-wrap" id="tapıntılar">
           <SectionHeading number="03" eyebrow="MƏLUMATIN DEDİKLƏRİ" title="Əsas tapıntılar" description="Aşağıdakı nəticələr yalnız yüklənmiş NASA POWER və PVGIS fayllarından dinamik hesablanır." />
-          <div className="findings-grid">
+          <div className={`findings-grid findings-grid-${findings.length}`}>
             {findings.map((finding, index) => {
               const Icon = finding.icon;
-              return <article className="finding-card" key={finding.title}><span className={`finding-icon finding-icon-${index + 1}`}><Icon size={20} /></span><p className="finding-label">TAPINTI 0{index + 1}</p><h3>{finding.title}</h3><strong className="finding-value">{finding.value}</strong><p className="finding-text">{finding.text}</p><SourceNote source={finding.sourceUrl} date={bundle.metadata.retrievedAt} label={finding.sourceLabel} linkLabel={index === 2 ? 'Yoxlama faylı' : 'API sorğusu'} /></article>;
+              return <article className="finding-card" key={finding.title}><span className={`finding-icon finding-icon-${index + 1}`}><Icon size={20} /></span><p className="finding-label">TAPINTI 0{index + 1}</p><h3>{finding.title}</h3><strong className="finding-value">{finding.value}</strong><p className="finding-text">{finding.text}</p><SourceNote source={finding.sourceUrl} date={bundle.metadata.retrievedAt} label={finding.sourceLabel} linkLabel={finding.sourceLinkLabel} /></article>;
             })}
           </div>
         </section>
@@ -536,6 +610,7 @@ function App() {
                   ['Şəbəkəyə qoşulma', 'Lokal paylayıcı şəbəkənin gücü, qoşulma şərtləri, məhdudiyyətlər, avadanlıq və quraşdırma xərcləri nəzərə alınmır.'],
                   ['İstehlak vaxtı', 'Saatlıq yük əyrisi və gündüz istehsalının istehlakla üst-üstə düşüb-düşməməsi hesablanmır; kalkulyatordakı tarif göstəricisi yalnız sadə enerji dəyəridir.'],
                   ['Məkan fərqi', 'Hər bölgə bir koordinatla təmsil olunur; yerli hündürlük, vadilər, sahil dumanı və şəhər kölgələri fərqli ola bilər.'],
+                  ['Potensial və faktiki pay', 'Bu model ölkənin elektrik istehsalında günəşin faktiki payını ölçmür. Əvvəlki dashboardla birləşdirmək üçün eyni dövr, məxrəc və rəsmi istehsal mənbəyi lazımdır; NASA/PVGIS potensialı həmin payı təsdiqləmir.'],
                 ].map(([title, text]) => <div className="limit-item" key={title}><span className="limit-dash" /><div><h3>{title}</h3><p>{text}</p></div></div>)}
               </div>
               <aside className="data-request-card"><span className="request-icon"><CloudSun size={22} /></span><p className="eyebrow">NÖVBƏTİ TƏDQİQAT ADDIMI</p><h3>Yerli ölçmə və şəbəkə məlumatı ilə tamamlayın</h3><p>Azərişıq, Energetika Nazirliyi və Milli Hidrometeorologiya Xidməti daha detallı şəbəkə, istehlak və yerüstü meteoroloji məlumatlar üçün mümkün müraciət ünvanlarıdır.</p><div className="request-note"><Leaf size={15} /><span>Bu alət ilkin məkan müqayisəsidir; investisiya və qoşulma qərarını əvəz etmir.</span></div></aside>
@@ -558,14 +633,15 @@ function App() {
               <div className="method-card-top"><span className="method-icon pvgis-icon"><Zap size={19} /></span><span className="method-tag method-tag-green">ÇARPAZ YOXLAMA</span></div>
               <h3>EU JRC PVGIS</h3>
               <p className="method-fullname">Avropa Komissiyası · Joint Research Centre · Photovoltaic Geographical Information System</p>
-              <dl><div><dt>Endpoint</dt><dd><code>/api/v5_3/PVcalc</code></dd></div><div><dt>Sistem</dt><dd><code>peakpower=1</code> kWp · <code>loss=14</code>%</dd></div><div><dt>Quraşdırma</dt><dd><code>optimalangles=1</code></dd></div><div><dt>Nəticələr</dt><dd><code>E_y</code> illik · <code>E_m</code> aylıq istehsal</dd></div><div><dt>Meteo dövrü</dt><dd>{pvgisPeriodLabel}</dd></div></dl>
-              <p className="parameter-explain">PVGIS istehsalı fotovoltaik modelin nəticəsidir. NASA-dakı radiasiya ilə eyni fiziki ölçü deyil; 1 kWp, 14% sistem itkisi və optimal meyl parametrləri ilə hesablanıb.</p>
+              <dl><div><dt>Endpoint</dt><dd><code>/api/v5_3/PVcalc</code></dd></div><div><dt>Sistem</dt><dd><code>peakpower=1</code> kWp · <code>loss=14</code>%</dd></div><div><dt>Quraşdırma</dt><dd><code>optimalangles=1</code></dd></div><div><dt>Radiasiya</dt><dd><code>H(i)_y</code> · optimal müstəvidə kWh/m²/il</dd></div><div><dt>İstehsal</dt><dd><code>E_y</code> illik · <code>E_m</code> aylıq kWh</dd></div><div><dt>Meteo dövrü</dt><dd>{pvgisPeriodLabel}</dd></div></dl>
+              <p className="parameter-explain">NASA POWER göstəricisi üfüqi səth radiasiyasının orta günlük dəyəridir; burada illikləşdirmə üçün 365-ə vurulur. PVGIS <b>H(i)_y</b> optimal bucaqlı modul müstəvisinə düşən illik radiasiyadır, <b>E_y</b> isə 1 kWp sistemin elektrik istehsalıdır. NASA və PVGIS radiasiyasının müstəvisi və meteoroloji dövr fərqli ola bilər.</p>
               <SourceNote source={`${import.meta.env.BASE_URL}data/pvgis-validation.json`} date={bundle.metadata.retrievedAt} label="EU JRC PVGIS · 5 koordinat üzrə dəqiq API URL-ləri faylda" linkLabel="Sorğu URL-ləri" />
             </article>
           </div>
+          <div className="sample-rationale"><span className="request-icon"><MapPin size={20} /></span><div><p className="eyebrow">NÖQTƏLƏRİN SEÇİMİ</p><h3>Məqsədli müqayisə nümunəsi</h3><p>Bu beş koordinat ölkənin bütün ərazisini statistik baxımdan təmsil etmir. Cəbrayılın daxil edilməsi günəş potensialını enerji siyasəti və regional inkişaf sualları ilə əlaqələndirmək üçün tədqiqat dizaynı seçimidir; bu peyk/model datası konkret layihə və ya siyasətin nəticəsini qiymətləndirmir.</p></div></div>
           <div className="crosscheck-table-wrap">
-            <div className="crosscheck-intro"><div><p className="eyebrow">MƏNBƏLƏRİN TUTUŞDURULMASI</p><h3>Bölgələr üzrə sıralama</h3></div><p>NASA: 20 ilin radiasiya ortalaması<br />PVGIS: API-nin meteoroloji dövründə 1 kWp üçün illik istehsal</p></div>
-            <div className="crosscheck-table-scroll"><table><thead><tr><th>Bölgə</th><th>NASA radiasiya</th><th>NASA sırası</th><th>PVGIS istehsalı</th><th>PVGIS sırası</th><th>Meyl</th></tr></thead><tbody>{regions.map((region) => <tr key={region.id}><td><span className="table-region-dot" style={{ '--region-color': colors[regions.indexOf(region)] }} />{region.name}</td><td>{number(region.summary.meanDailyRadiationKwhM2, 2)} <small>kWh/m²/gün</small></td><td>#{ranking.nasa.findIndex((item) => item.id === region.id) + 1}</td><td>{number(pvgisById.get(region.id)?.summary.annualProductionKwh, 2)} <small>kWh/kWp·il</small></td><td>#{ranking.pvgis.findIndex((item) => item.id === region.id) + 1}</td><td>{number(pvgisById.get(region.id)?.summary.optimalSlopeDegrees, 0)}°</td></tr>)}</tbody></table></div>
+            <div className="crosscheck-intro"><div><p className="eyebrow">MƏNBƏLƏRİN TUTUŞDURULMASI</p><h3>Radiasiyanı radiasiya ilə müqayisə et</h3></div><p>NASA: ALLSKY_SFC_SW_DWN · orta gündəlik × 365 (üfüqi səth)<br />PVGIS: H(i)_y (optimal meylli müstəvi) · {pvgisPeriodLabel}</p></div>
+            <div className="crosscheck-table-scroll"><table><thead><tr><th>Bölgə</th><th>NASA · üfüqi</th><th>PVGIS · optimal müstəvi</th><th>Fərq</th><th>PVGIS · E_y</th><th>E_y / H(i)_y</th></tr></thead><tbody>{planeComparison.map((region) => <tr key={region.id}><td><span className="table-region-dot" style={{ '--region-color': colors[regions.findIndex((item) => item.id === region.id)] }} />{region.name}</td><td>{number(region.nasaAnnualHorizontal, 0)} <small>kWh/m²/il</small></td><td>{number(region.pvgisPlaneIrradiation, 2)} <small>kWh/m²/il</small></td><td>{number(region.irradiationDifferencePercent, 2)}%</td><td>{number(region.pvgisProduction, 2)} <small>kWh/kWp·il</small></td><td>{number(region.productionPerPlaneIrradiation, 3)}</td></tr>)}</tbody></table></div>
             <div className="crosscheck-foot"><span><Check size={14} /> NASA POWER etibarlı qeydlər: {regions.reduce((sum, region) => sum + region.summary.validRadiationMonths, 0)} / {regions.length * (bundle.metadata.period.end - bundle.metadata.period.start + 1) * 12} ay</span><a href={csvHref} download>Emal edilmiş cədvəli endir <Download size={14} /></a></div>
             <div className="crosscheck-sources"><a href={`${import.meta.env.BASE_URL}data/metadata.json`} target="_blank" rel="noreferrer">5 bölgənin dəqiq NASA POWER API sorğuları <ExternalLink size={11} /></a><a href={`${import.meta.env.BASE_URL}data/pvgis-validation.json`} target="_blank" rel="noreferrer">5 bölgənin dəqiq PVGIS API sorğuları <ExternalLink size={11} /></a><span>Çəkilmə tarixi: {retrievedDate(bundle.metadata.retrievedAt)}</span></div>
           </div>

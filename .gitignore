@@ -5,8 +5,9 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Vite build output
+# Vite and Wrangler build output
 dist/
+.wrangler/
 
 # Local environment and secrets
 .env
