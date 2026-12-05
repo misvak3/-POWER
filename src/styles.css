@@ -30,7 +30,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .app-shell { overflow: hidden; }
 .topbar { height: 74px; padding: 0 max(5.3vw, calc((100vw - 1240px) / 2)); display: flex; align-items: center; justify-content: space-between; background: #fff; border-bottom: 1px solid rgba(30, 62, 46, .08); position: relative; z-index: 10; }
-.brand, .footer-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 800 14px 'Manrope', sans-serif; letter-spacing: .075em; color: #183a2b; }
+.brand, .footer-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 800 14px 'DM Sans', 'Segoe UI', Arial, sans-serif; letter-spacing: .075em; color: #183a2b; }
 .brand-mark { width: 32px; height: 32px; background: #e9f4e8; color: #247454; border-radius: 10px; display: grid; place-items: center; }
 .brand-dot { color: #dc9d3c; }
 .main-nav { display: flex; gap: clamp(20px, 3.1vw, 44px); align-items: center; }
