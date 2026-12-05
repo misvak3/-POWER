@@ -1,0 +1,113 @@
+{
+  "retrievedAt": "2026-12-05T11:58:25.855Z",
+  "period": {
+    "start": 2005,
+    "end": 2024
+  },
+  "regions": [
+    {
+      "id": "nakhchivan",
+      "name": "Naxçıvan",
+      "latitude": 39.2089,
+      "longitude": 45.4122
+    },
+    {
+      "id": "jabrayil",
+      "name": "Cəbrayıl",
+      "latitude": 39.4,
+      "longitude": 47.0261
+    },
+    {
+      "id": "absheron-baku",
+      "name": "Abşeron / Bakı",
+      "latitude": 40.4093,
+      "longitude": 49.8671
+    },
+    {
+      "id": "quba",
+      "name": "Quba",
+      "latitude": 41.3611,
+      "longitude": 48.5134
+    },
+    {
+      "id": "lenkaran",
+      "name": "Lənkəran",
+      "latitude": 38.7543,
+      "longitude": 48.8506
+    }
+  ],
+  "sources": {
+    "nasaPower": {
+      "name": "NASA POWER",
+      "baseUrl": "https://power.larc.nasa.gov/api/temporal/monthly/point",
+      "urls": [
+        {
+          "region": "Naxçıvan",
+          "url": "https://power.larc.nasa.gov/api/temporal/monthly/point?parameters=ALLSKY_SFC_SW_DWN%2CT2M%2CCLOUD_AMT&community=RE&longitude=45.4122&latitude=39.2089&start=2005&end=2024&format=JSON"
+        },
+        {
+          "region": "Cəbrayıl",
+          "url": "https://power.larc.nasa.gov/api/temporal/monthly/point?parameters=ALLSKY_SFC_SW_DWN%2CT2M%2CCLOUD_AMT&community=RE&longitude=47.0261&latitude=39.4&start=2005&end=2024&format=JSON"
+        },
+        {
+          "region": "Abşeron / Bakı",
+          "url": "https://power.larc.nasa.gov/api/temporal/monthly/point?parameters=ALLSKY_SFC_SW_DWN%2CT2M%2CCLOUD_AMT&community=RE&longitude=49.8671&latitude=40.4093&start=2005&end=2024&format=JSON"
+        },
+        {
+          "region": "Quba",
+          "url": "https://power.larc.nasa.gov/api/temporal/monthly/point?parameters=ALLSKY_SFC_SW_DWN%2CT2M%2CCLOUD_AMT&community=RE&longitude=48.5134&latitude=41.3611&start=2005&end=2024&format=JSON"
+        },
+        {
+          "region": "Lənkəran",
+          "url": "https://power.larc.nasa.gov/api/temporal/monthly/point?parameters=ALLSKY_SFC_SW_DWN%2CT2M%2CCLOUD_AMT&community=RE&longitude=48.8506&latitude=38.7543&start=2005&end=2024&format=JSON"
+        }
+      ],
+      "parameters": [
+        "ALLSKY_SFC_SW_DWN",
+        "T2M",
+        "CLOUD_AMT"
+      ],
+      "community": "RE",
+      "temporalResolution": "monthly",
+      "notes": "ALLSKY_SFC_SW_DWN NASA POWER tərəfindən kWh/m²/gün vahidində aylıq gündəlik orta göstərici kimi qaytarılır. İllik göstərici ayların gün sayına görə çəkili ortasıdır."
+    },
+    "pvgis": {
+      "name": "Avropa Komissiyası, Birgə Tədqiqat Mərkəzi (EU JRC) PVGIS",
+      "urls": [
+        {
+          "region": "Naxçıvan",
+          "url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=39.2089&lon=45.4122&peakpower=1&loss=14&optimalangles=1&outputformat=json"
+        },
+        {
+          "region": "Cəbrayıl",
+          "url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=39.4&lon=47.0261&peakpower=1&loss=14&optimalangles=1&outputformat=json"
+        },
+        {
+          "region": "Abşeron / Bakı",
+          "url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=40.4093&lon=49.8671&peakpower=1&loss=14&optimalangles=1&outputformat=json"
+        },
+        {
+          "region": "Quba",
+          "url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=41.3611&lon=48.5134&peakpower=1&loss=14&optimalangles=1&outputformat=json"
+        },
+        {
+          "region": "Lənkəran",
+          "url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=38.7543&lon=48.8506&peakpower=1&loss=14&optimalangles=1&outputformat=json"
+        }
+      ],
+      "attemptedEndpoints": [
+        "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc",
+        "https://re.jrc.ec.europa.eu/api/v5_2/PVcalc"
+      ],
+      "parameters": {
+        "peakpower": 1,
+        "loss": 14,
+        "optimalangles": 1,
+        "outputformat": "json"
+      },
+      "notes": "PVGIS PVcalc nəticəsi 1 kWp sabit güclü sistem və 14% ümumi itki üçün girişdə göstərilən meteoroloji dövrə əsaslanan illik istehsal qiymətləndirməsidir; bu sorğularda dövr 2005–2023-dür və NASA-nın 2005–2024 sırası ilə eyni deyil."
+    }
+  },
+  "missingOrInvalidValues": [],
+  "failures": []
+}
